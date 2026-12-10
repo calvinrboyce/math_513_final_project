@@ -1,0 +1,13 @@
+gene,core_6,category,biological_role
+Gata1,True,erythroid_tf,Erythroid master TF; mutually represses Sfpi1 (PU.1)
+Sfpi1,True,myeloid_tf,Myeloid master TF (PU.1 / Spi1); mutually represses Gata1
+Klf1,True,erythroid_tf,Erythroid TF activated by Gata1; drives RBC maturation
+Cebpa,True,myeloid_tf,Myeloid/GMP TF; cooperates with Sfpi1
+Car2,True,erythroid_marker,Carbonic anhydrase 2; high-signal erythroid effector
+Mpo,True,myeloid_marker,Myeloperoxidase; high-signal myeloid effector
+Gata2,False,progenitor_tf,Early progenitor TF; repressed by Gata1 (GATA switch)
+Cd34,False,progenitor_marker,"Classic HSPC marker; high in progenitors, decays on commitment"
+Zfpm1,False,erythroid_cofactor,FOG1 cofactor of Gata1 in erythroid differentiation
+Epor,False,erythroid_marker,Erythropoietin receptor; erythroid maturation marker
+Irf8,False,monocyte_tf,Monocyte/DC lineage TF activated by Sfpi1
+Elane,False,neutrophil_marker,Neutrophil elastase; neutrophil/granulocyte effector
