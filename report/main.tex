@@ -1,0 +1,377 @@
+% Based on John Hammersley's Basic Academic Journal Article Template (CC BY 4.0).
+% https://www.overleaf.com/latex/templates/basic-academic-journal-article-template/hqyvzjmktytm
+% Compile with pdfLaTeX twice from this folder. Search for \todo to find open items.
+\documentclass[fleqn,10pt]{olplainarticle}
+\usepackage[T1]{fontenc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{needspace}
+\graphicspath{{figures/}}
+\setcitestyle{authoryear,round,semicolon}
+\setlength{\emergencystretch}{1.5em}
+\definecolor{todoRed}{HTML}{A41723}
+\newcommand{\todo}[1]{%
+  \par\smallskip\noindent
+  \begingroup\setlength{\fboxsep}{5pt}%
+  \fcolorbox{todoRed}{red!3}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{%
+    \raggedright\small\sffamily\color{todoRed}\textbf{TODO}\quad #1}}%
+  \endgroup\par\smallskip}
+\newcommand{\draftfigure}[1]{%
+  \par\medskip\noindent\makebox[\linewidth]{\includegraphics[width=.935\linewidth]{#1}}\par\smallskip}
+\title{Data Assimilation for\\Hematopoietic Differentiation}
+% Author order from the project README.
+\author{Calvin Boyce, Ethan Smith, and Eric Thomas}
+\keywords{\fcolorbox{todoRed}{red!3}{\small\sffamily\color{todoRed}\textbf{TODO}\quad Add keywords.}}
+
+\begin{abstract}
+We apply various data assimilation methods to the problem of hematopoietic differentiation—the process by which pluripotent stem cells differentiate into various types of blood cells. We model the differentiation process via a nonlinear gene transcription rate equation combining a basal transcription rate, regulatory interactions, and mRNA degradation.
+\todo{COMPLETE THIS SECTION.\\
+Describe the three methods we applied\\
+Highlight results from twin experiments\\
+Explain how we applied this to real-world mouse data}
+\end{abstract}
+
+\begin{document}
+\raggedbottom
+\maketitle
+\thispagestyle{empty}
+
+\section*{Introduction}
+Single-cell RNA sequencing (scRNA-seq) is a relatively new method of data collection that produces read counts for the transcription levels of the entire genome resolved to individual cells \citep{Tang2009}. Genes with high read counts are strongly expressed in the cell and therefore signal enrichment for the functions performed by the protein coded for by that gene. A readout of the transcripts therefore indicates the functional state of a given cell. However, scRNA-seq is extremely noisy and suffers from high rates of dropout - where a given gene reads 0 regardless of its true transcription level \citep{Kharchenko2014}. Working with single cell data requires careful analysis and strong prior assumptions to mitigate the effects of noise and drop-out. Data assimilation provides a principled approach to analyzing noisy data by interpolating between model-based predictions and observed data to estimate the true state of the data and learn about the dynamics of the system \citep{Carrassi2018}. Here we use adjoint methods \citep{Le1986}, an augmented Ensemble Kalman Filter (EnKF) \citep{Carrassi2018}, and Weak Sparse Identification of Non-linear Dynamics (wSINDy) \citep{Messenger2021} to learn about the developmental trajectory of stem-like cells into various kinds of blood cells.
+
+Blood cells can generally be classified as Erythroid cells (red blood cells) or Myeloid cells (white blood or immune cells), both of which differentiate from a common progenitor cell type known as 7MEP in mice \citep{Paul2015}. The multipotent progenitor cell develops into either an Erythroid or Myeloid cell by regulating transcription factors which determine their eventual cell type \citep{Orkin2008}. Transcription factors are genes whose purpose is to turn on the genes required for a specific function and to turn off genes antagonistic to that function. In the differentiation of mouse blood cells, the GATA1 gene is the primary driver of Erythroid differentiation and the SFPI1 gene is the primary driver of Myeloid cells \citep{Zhang1999,Huang2007}. The Erythroid GATA1 gene suppresses SFPI1, and activates the KLF1, CAR2, ZFPM1, and EPOR genes which drive the cell toward red blood cell function and morphology \citep{Paul2015,Wiesner2018}. Conversely, the Myeloid SFPI1 gene suppresses GATA1 and instead activates the CEBPA, IRF8, MPO, and ELANE genes which drive the cell toward various forms of white or immune blood cells \citep{Paul2015,Drissen2016}. These mechanisms have been discovered experimentally, but we aim to demonstrate the capacity of data assimilation techniques to discover the same mechanisms through data analysis alone.
+
+\clearpage
+\section*{Related Work}
+Previous studies have demonstrated the effectiveness of dynamical systems modeling for gene regulatory network inference. \citet{Matsumoto2017} developed SCODE, which uses ordinary differential equations to reconstruct regulatory networks from pseudotime-ordered single-cell RNA sequencing data. Similarly, \citet{Aubin2020} introduced GRISLI, which combines differential equation modeling with sparse regression to identify regulatory interactions. Kalman filtering has also been applied to this problem, with \citet{Wang2009} using an extended Kalman filter to jointly estimate gene expression states and nonlinear model parameters. More recently, \citet{Pirgazi2021} demonstrated the effectiveness of ensemble Kalman filtering for recovering regulatory interactions from noisy gene expression data. Building upon these approaches, our work compares adjoint-based parameter estimation, augmented ensemble Kalman filtering, and weak SINDy within a common nonlinear model of hematopoietic differentiation.
+
+\section*{Reproducible Methods}
+Collecting scRNA-seq data requires extracting tissue, emulsifying the cells and measuring them one at a time, so it is impossible to observe the transcription levels of an individual cell over time. Instead, we gather a full dataset of individual cells and rely on sampling to find multi-potent progenitor cells, differentiated Erythroid and Myeloid cells, as well as cells in the process of active differentiation. We use a dataset of Mouse Bone Marrow Myeloid Progenitors from Paul et al. consisting of 2,730 individual cells across 3,451 genes, and use the following standard pre-processing methods. We filter out genes which are counted less than 10 total times across all cells, then normalize each cell’s gene counts to sum to 1000. Each count is then logarithmized before processing. We first find the top 1000 most highly variable genes, then run the cells through a diffusion pseudotime (DPT) algorithm to assign a pseudotime variable (henceforth just called time) representing the cell’s differentiation from the 7MEP progenitor cell (at $t=0$) to the fully differentiated Erythroid and Myeloid cells (at $t=1$). For this analysis we particularly examine 6--12 genes known to be the drivers of blood cell differentiation to see how well we can recover their dynamics at different scales. The 12 genes are GATA1, SFPI1, KLF1, CEBPA, CAR2, MPO, GATA2, CD34, ZFPM1, EPOR, IRF8, and ELANE.
+
+\par\smallskip\noindent\makebox[\linewidth]{\includegraphics[width=.90\linewidth]{paul15_overview.png}}\par
+\todo{Add the figure caption.}
+
+The dynamics of transcription levels are governed by a basal transcription rate and decay rate as well as regulatory transcription factors that activate or repress the transcription levels of other genes. For $n$ genes with expression vector $x(t) \in \mathbb{R}^n$ over normalized pseudotime $t \in [0, 1]$:
+\[
+  \frac{dx_i}{dt} = \alpha_i + \sum_{j=1}^{n} W_{ij}\,\sigma(x_j) - \gamma_i x_i
+\]
+\begin{itemize}[leftmargin=1.5em,nosep]
+  \item $\alpha_i$: basal transcription rate of gene $i$
+  \item $W_{ij}$: regulatory weight from gene $j \to i$ ($>0$ activation, $<0$ repression)
+  \item $\sigma(x) = \frac{1}{1 + \exp(-s(x - c))}$: smooth saturating activation function (logistic sigmoid)
+  \item $\gamma_i > 0$: mRNA degradation rate of gene $i$
+\end{itemize}
+
+To examine the robustness of our data assimilation techniques, we use four data stages each increasing in noise and complexity. First we run a twin experiment with synthetic data generated using the above differential equation. We use the first 6 genes and true biological initial conditions and parameters to generate data from $t=0$ to $t=1$, then noise the observations accordingly. For the second stage we mimic noise complications of single cell data by increasing the standard deviation of the noise from 0.08 to 0.25 and artificially zero out the transcription levels of various genes. Each gene is zeroed out with probability $0.3\exp(-0.35x)$ where $x$ is the true transcription level of the gene to prefer dropout of genes with low transcription levels. Stage 3 consists of true mouse data from the Paul15 dataset across the first 6 genes that primarily drive cell differentiation, and stage 4 consists of the full 12 genes for the same data. Our goal is to learn the parameters of the dynamical model using various data assimilation techniques.
+
+\draftfigure{twin_experiment.png}
+\draftfigure{paul15_trajectories.png}
+\todo{Add captions for the two figures above.}
+
+\Needspace{10\baselineskip}
+\subsection*{Methods subsection 1: Adjoint methods}
+Our first technique uses adjoint methods to calculate the gradient of a loss function with respect to the parameters and performing gradient-based optimization. We use the least squares loss across the Erythroid and Myeloid branches of development as follows:
+\[
+  J(\theta) = \frac{1}{2}\int_0^1\|x(t_k; \theta) - y_k\|_2^2dt
+\]
+Here $x$ represents our model and $y$ represents our data across time $k$. To calculate the gradient of this loss we first compute the tangent linear model using a variational Gateaux derivative of the ODE. We map $x\mapsto x+\epsilon\delta x$, and each parameter $\theta_i \mapsto \theta_i+\epsilon\delta\theta_i$, then take a derivative with respect to $\epsilon$ and evaluate the resulting model at $\epsilon=0$. The tangent linear model gives us:
+\[
+  \frac{d}{dt}\delta x=\delta\alpha+\delta W\sigma(x)+W(\sigma(x)\odot\delta x)-(\delta\gamma\odot x)-(\gamma\odot\delta x)
+\]
+with $\delta x(t=0)=0$. We then multiply by a test function $p$ on both sides, integrate by parts, and collect terms multiplied by $\delta x$ on the left. If we set this equal to the data residual, we get our adjoint ODE:
+\[
+  -p_t-\operatorname{diag}(\sigma'(x))W^Tp-\operatorname{diag}(\gamma)p=(x-y)
+\]
+with $p(t=1)=0$. We can now take the total derivative of our loss function with respect to the parameters and collect each gradient.
+\begin{align*}
+\delta J &= \int_0^1(x-y)^T\delta x\hspace{.1cm}dt \\
+&= \int_0^1(-p_t-\text{diag}(\sigma'(x))W^Tp-\text{diag}(\gamma)p)^T\delta x\hspace{.1cm}dt \\
+&= \int_0^1p^T\delta\alpha + (p\sigma(x)^T)^T\delta W - (p\odot x)^T\delta\gamma \hspace{.1cm}dt
+\end{align*}
+We therefore have the gradients, $\nabla_\alpha J=\int_0^1p(t)\hspace{0.1cm}dt$, $\nabla_W J=\int_0^1p(t)\sigma(x(t))^T\hspace{0.1cm}dt$, and $\nabla_\gamma J=-\int_0^1p(t)\odot x(t)\hspace{0.1cm}dt$. We can compute these gradients by integrating the adjoint ODE from $t=1$ to $t=0$, bumping the adjoint by the residual at each observed data point, and collecting the gradients of each parameter. The resulting gradients can then be used in gradient descent to optimize the parameters of the ODE that best fit the data.
+
+\Needspace{12\baselineskip}
+\subsection*{Methods subsection 2: Augmented Ensemble Kalman Filter (EnKF)}
+Our second method uses an augmented Ensemble Kalman Filter (EnKF)
+to simultaneously estimate gene expression states and the parameters
+of the gene regulatory network. We define the parameter vector and
+augmented state as
+\[
+\theta =
+\begin{bmatrix}
+\alpha \\
+\operatorname{vec}(W) \\
+\gamma
+\end{bmatrix},
+\qquad
+z =
+\begin{bmatrix}
+x \\
+\theta
+\end{bmatrix}
+\in \mathbb{R}^{n^2+3n}.
+\]
+Rather than explicitly propagating a covariance matrix, the EnKF
+represents uncertainty using an ensemble of $M=200$ members.
+The initial parameter ensemble is sampled independently from the
+prior distributions
+\[
+\alpha_i \sim \mathcal{N}(1,0.5^2), \qquad
+W_{ij} \sim \mathcal{N}(0,2^2), \qquad
+\gamma_i \sim \mathcal{N}(3,1^2),
+\]
+with initial degradation rates constrained to $\gamma_i\geq 0.2$.
+The initial gene expression ensemble is sampled from
+$\mathcal{N}(x_0,0.1^2 I_n)$ for each differentiation branch.
+
+During the forecast step, each ensemble member is propagated
+according to the nonlinear gene transcription model using its
+own parameter vector,
+\[
+\frac{dx^{(m)}}{dt}
+=
+\alpha^{(m)}
++ W^{(m)}\sigma(x^{(m)})
+- \gamma^{(m)} \odot x^{(m)}.
+\]
+We integrate this equation between consecutive observation times
+using fourth-order Runge-Kutta integration with a maximum step
+size of $0.01$. Although the parameters are assumed to be constant,
+we introduce artificial process noise to prevent collapse of the
+parameter ensemble,
+\[
+\theta_k^{f,(m)}
+=
+\theta_{k-1}^{a,(m)}+\eta_k^{(m)},
+\qquad
+\eta_k^{(m)}
+\sim \mathcal{N}(0,40\Delta t_k q_\theta^2 I_p),
+\]
+where $p=n^2+2n$ and $q_\theta=0.01$.
+Multiplicative inflation is also applied to the forecasted gene
+expression states,
+\[
+x_k^{f,(m)} \leftarrow
+\bar{x}_k^f +
+\lambda^{40\Delta t_k}
+(x_k^{f,(m)}-\bar{x}_k^f),
+\]
+where $\lambda=1.02$. Both adjustments are scaled according to
+the pseudotime interval $\Delta t_k$.
+
+Since only gene expression states are directly observed,
+the observation operator is $H=[I_n\quad 0]$.
+Individual cell observations are assimilated sequentially in
+increasing pseudotime order with observation error covariance
+$R=0.25^2 I_n$. We compute the sample cross-covariance and
+state covariance as
+\[
+P_{zx}^f =
+\frac{1}{M-1}\sum_{m=1}^{M}
+(z_k^{f,(m)}-\bar{z}_k^f)
+(x_k^{f,(m)}-\bar{x}_k^f)^T,
+\]
+\[
+P_{xx}^f =
+\frac{1}{M-1}\sum_{m=1}^{M}
+(x_k^{f,(m)}-\bar{x}_k^f)
+(x_k^{f,(m)}-\bar{x}_k^f)^T.
+\]
+The augmented Kalman gain is then given by
+\[
+K_k = P_{zx}^f(P_{xx}^f+R)^{-1}
+=
+\begin{bmatrix}
+P_{xx}^f \\
+P_{\theta x}^f
+\end{bmatrix}
+(P_{xx}^f+R)^{-1}.
+\]
+The cross-covariance $P_{\theta x}^f$ allows us to update
+the model parameters indirectly through observations of gene
+expression. Each ensemble member is updated using a perturbed
+observation,
+\[
+z_k^{a,(m)} =
+z_k^{f,(m)} +
+K_k(y_k+\epsilon_k^{(m)}-Hz_k^{f,(m)}),
+\qquad
+\epsilon_k^{(m)}\sim\mathcal{N}(0,R).
+\]
+Following each analysis step, we enforce nonnegative gene
+expression and degradation rates of at least $0.1$.
+
+We perform five passes through both the Erythroid and Myeloid
+differentiation branches, excluding a randomly selected 20\%
+of cells from assimilation. The gene expression ensemble is
+reinitialized at the beginning of each branch, while the parameter
+ensemble is carried forward under the assumption that both branches
+share the same regulatory network. The final parameter estimate is
+obtained from the ensemble mean,
+\[
+\hat{\theta} =
+\frac{1}{M}\sum_{m=1}^{M}\theta^{(m)}.
+\]
+The ensemble standard deviation provides a measure of parameter
+uncertainty, although repeated assimilation of the same observations
+may lead to underestimated uncertainty.
+\todo{Methods subsection 3: Weak Sparse Identification of Non-linear Dynamics (wSINDy)}
+
+\Needspace{26\baselineskip}
+\section*{Results}
+For the first 2 data stages we report RMSE on the $W$, $\alpha$, and $\gamma$ parameters as well as the cell trajectory. Inside the $W$ matrix, we have biological data proving the transcription direction of several of the genes. For example, we know GATA1 represses SFPI1, so $W$ should learn a negative sign. For the 6 gene case we have 6 known non-zero constants and for the 12 gene case we have 11 known nonzero constants. We report the binary positive/negative accuracy of each model across all 4 data stages. For the real data we don’t know the true parameter values, but we can report if the method correctly identified amplification (positive $W_{ij}$ value) versus repression (negative $W_{ij}$ value). We also report the trend RMSE of the predicted trajectory versus the average cell trajectory.
+
+\subsection*{Results subsection 1: Adjoint methods}
+\begingroup
+\small
+\renewcommand{\arraystretch}{1.14}
+\noindent
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rr@{}}
+\toprule
+& \textbf{Adjoint — Twin (Low Noise)} & \textbf{Adjoint — Twin (scRNA-seq Noise)} \\
+\midrule
+\texttt{W\_rmse} & 2.1310 & 7.2791 \\
+\texttt{alpha\_rmse} & 1.5544 & 2.1244 \\
+\texttt{gamma\_rmse} & 2.8194 & 2.7755 \\
+\texttt{W\_nonzero\_sign\_acc} & 1.0000 & 0.6667 \\
+\texttt{trajectory\_rmse} & 0.0114 & 0.1995 \\
+\bottomrule
+\end{tabular*}
+\par\medskip\noindent
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rr@{}}
+\toprule
+& \textbf{Adjoint — Paul15 (Core 6 Genes)} & \textbf{Adjoint — Paul15 (Full 12 Genes)} \\
+\midrule
+\texttt{holdout\_random\_rmse} & 1.2914 & 0.9224 \\
+\texttt{holdout\_window\_rmse} & 1.2432 & 1.0058 \\
+\texttt{W\_nonzero\_sign\_acc} & 0.8333 & 0.7273 \\
+\texttt{binned\_trend\_rmse} & 0.8692 & 0.3070 \\
+\bottomrule
+\end{tabular*}
+\par\endgroup
+
+Unsurprisingly, the adjoint method did exceptionally well in the twin low-noise case, but with corrupted data, performance dropped significantly. This shows the difficulty of the scRNA-seq data setting compared to the cell differentiation problem. We are only able to match the regulatory direction of 4 of the 6 known biological couplings. In the real data setting the 12 gene case outperforms the 6 gene case in matching the trajectory of the cell data, and both recover the sign of the majority of biological couplings.
+
+\Needspace{28\baselineskip}
+\subsection*{Results subsection 2: Augmented EnKF}
+\begingroup
+\small
+\renewcommand{\arraystretch}{1.14}
+\noindent
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rr@{}}
+\toprule
+& \shortstack[r]{\textbf{Augmented EnKF}\\\textbf{Twin (Low Noise)}} & \shortstack[r]{\textbf{Augmented EnKF}\\\textbf{Twin (scRNA-seq Noise)}} \\
+\midrule
+\texttt{W\_rmse} & 2.0002 & 2.5500 \\
+\texttt{alpha\_rmse} & 1.5467 & 1.3012 \\
+\texttt{gamma\_rmse} & 2.3883 & 1.6008 \\
+\texttt{W\_nonzero\_sign\_acc} & 1.0000 & 0.9167 \\
+\texttt{trajectory\_rmse} & 0.1196 & 0.2307 \\
+\bottomrule
+\end{tabular*}
+\par\medskip\noindent
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rr@{}}
+\toprule
+& \shortstack[r]{\textbf{Augmented EnKF}\\\textbf{Paul15 (Core 6 Genes)}} & \shortstack[r]{\textbf{Augmented EnKF}\\\textbf{Paul15 (Full 12 Genes)}} \\
+\midrule
+\texttt{holdout\_random\_rmse} & 1.3594 & 1.6985 \\
+\texttt{holdout\_window\_rmse} & 1.2983 & 1.5988 \\
+\texttt{binned\_trend\_rmse} & 0.9489 & 1.3179 \\
+\bottomrule
+\end{tabular*}
+\par\endgroup
+
+The augmented EnKF performed well in both synthetic twin experiments, and could correctly identify the regulatory direction of all 12 nonzero entries in the true $W$ matrix. Although the trajectory RMSE increased when introducing scRNA-seq noise and dropout, the regulatory sign accuracy remained unchanged. This demonstrates the robustness of the method in recovering regulatory directions under the tested observation noise conditions. Despite being able to reconstruct the gene expression trajectories, the filter was not very successful in recovering the exact magnitudes of the model parameters.
+
+\todo{Check the sign accuracy claim above. The twin results list 1.0000 for low noise and 0.9167 for scRNA-seq noise.}
+
+When applied to the Paul15 dataset, the augmented EnKF correctly identified 5 of the 6 known regulatory interactions in the core gene network. But when we expanded the model out to 12 genes, only 7 of the 11 known interactions resulted in a correct regulatory sign estimation. This suggests that finding the underlying regulatory network gets much more difficult as the number of unknown parameters increases. Regardless, the augmented EnKF correctly recovered the correct regulatory direction for the majority of known interactions in both of the real-data experiments.
+
+\todo{Results subsection 3: Weak Sparse Identification of Non-linear Dynamics (wSINDy)}
+
+\Needspace{9\baselineskip}
+\section*{Discussion and Limitations}
+Most important metric is matching signs of the $W$ matrix, the adjoint method seemed to do fairly well at this. That would be successful data evidence of a biological phenomenon that we would use to motivate biological experiments in the future. So because this works relatively well in this well-studied case, we could reasonably expect it to do similarly well in settings that don’t already have biological explanations.
+
+\todo{Discuss limitations and failure modes.}
+
+\section*{Conclusion}
+\todo{COMPLETE THIS SECTION.}
+
+% Fill in the team disclosure here.
+\todo{\textbf{AI Usage}\par\vspace{1.5\baselineskip}}
+
+% The bibliography uses the citation details supplied in the draft.
+\begingroup
+\setlength{\bibsep}{6pt}
+\small
+\begin{thebibliography}{15}
+\setlength{\parskip}{2pt}
+\setlength{\itemsep}{1pt}
+\bibitem[Aubin-Frankowski and Vert(2020)]{Aubin2020}
+Aubin-Frankowski \& Vert (2020). Gene regulation inference from single-cell RNA-seq data with linear differential equations and velocity inference. Bioinformatics.
+\href{https://doi.org/10.1093/bioinformatics/btaa576}{DOI: 10.1093/bioinformatics/btaa576}.
+
+\bibitem[Carrassi et al.(2018)]{Carrassi2018}
+Carrassi et al., 2018, ``Data assimilation in the geosciences: An overview of methods, issues, and perspectives'', \emph{WIREs Climate Change},
+\href{https://doi.org/10.1002/wcc.535}{doi:10.1002/wcc.535}.
+
+\bibitem[Drissen et al.(2016)]{Drissen2016}
+Drissen et al., 2016, ``Distinct myeloid progenitor–differentiation pathways identified through single-cell RNA sequencing'', \emph{Nature Immunology},
+\href{https://doi.org/10.1038/ni.3412}{doi:10.1038/ni.3412}.
+
+\bibitem[Huang et al.(2007)]{Huang2007}
+Huang et al., 2007, ``Bifurcation dynamics in lineage-commitment in bipotent progenitor cells'', \emph{Developmental Biology},
+\href{https://doi.org/10.1016/j.ydbio.2007.02.036}{doi:10.1016/j.ydbio.2007.02.036}.
+
+\bibitem[Kharchenko et al.(2014)]{Kharchenko2014}
+Kharchenko et al., 2014, ``Bayesian approach to single-cell differential expression analysis'', \emph{Nature Methods},
+\href{https://doi.org/10.1038/nmeth.2967}{doi:10.1038/nmeth.2967}.
+
+\bibitem[Le Dimet \& Talagrand(1986)]{Le1986}
+Le Dimet \& Talagrand, 1986, ``Variational algorithms for analysis and assimilation of meteorological observations: theoretical aspects'', \emph{Tellus A},
+\href{https://doi.org/10.3402/tellusa.v38i2.11706}{doi:10.3402/tellusa.v38i2.11706}.
+
+\bibitem[Matsumoto et al.(2017)]{Matsumoto2017}
+Matsumoto et al. (2017). SCODE: an efficient regulatory network inference algorithm from single-cell RNA-Seq during differentiation. Bioinformatics.
+\href{https://doi.org/10.1093/bioinformatics/btx194}{DOI: 10.1093/bioinformatics/btx194}.
+
+\bibitem[Messenger \& Bortz(2021)]{Messenger2021}
+Messenger \& Bortz, 2021, ``Weak SINDy: Galerkin-Based Data-Driven Model Selection'', \emph{Multiscale Modeling \& Simulation},
+\href{https://doi.org/10.1137/20m1343166}{doi:10.1137/20m1343166}.
+
+\bibitem[Orkin \& Zon(2008)]{Orkin2008}
+Orkin \& Zon, 2008, ``Hematopoiesis: An Evolving Paradigm for Stem Cell Biology'', \emph{Cell},
+\href{https://doi.org/10.1016/j.cell.2008.01.025}{doi:10.1016/j.cell.2008.01.025}.
+
+\bibitem[Paul et al.(2015)]{Paul2015}
+Paul et al., 2015, ``Transcriptional Heterogeneity and Lineage Commitment in Myeloid Progenitors'', \emph{Cell},
+\href{https://doi.org/10.1016/j.cell.2015.11.013}{doi:10.1016/j.cell.2015.11.013}.
+
+\bibitem[Pirgazi et al.(2021)]{Pirgazi2021}
+Pirgazi et al. (2021). KFGRNI: A robust method to inference gene regulatory network from time-course gene data based on ensemble Kalman filter. Journal of Bioinformatics and Computational Biology.
+\href{https://doi.org/10.1142/S0219720021500025}{DOI: 10.1142/S0219720021500025}.
+
+\bibitem[Tang et al.(2009)]{Tang2009}
+Tang et al., 2009, ``mRNA-Seq whole-transcriptome analysis of a single cell'', \emph{Nature Methods},
+\href{https://doi.org/10.1038/nmeth.1315}{doi:10.1038/nmeth.1315}.
+
+\bibitem[Wang et al.(2009)]{Wang2009}
+Wang et al. (2009). An extended Kalman filtering approach to modeling nonlinear dynamic gene regulatory networks via short gene expression time series. IEEE/ACM Transactions on Computational Biology and Bioinformatics.
+\href{https://doi.org/10.1109/TCBB.2009.5}{DOI: 10.1109/TCBB.2009.5}.
+
+\bibitem[Wiesner et al.(2018)]{Wiesner2018}
+Wiesner et al., 2018, ``Haematopoietic stem cells: entropic landscapes of differentiation'', \emph{Interface Focus},
+\href{https://doi.org/10.1098/rsfs.2018.0040}{doi:10.1098/rsfs.2018.0040}.
+
+\bibitem[Zhang et al.(1999)]{Zhang1999}
+Zhang et al., 1999, ``Negative cross-talk between hematopoietic regulators: GATA proteins repress PU.1'', \emph{PNAS},
+\href{https://doi.org/10.1073/pnas.96.15.8705}{doi:10.1073/pnas.96.15.8705}.
+\end{thebibliography}
+\endgroup
+\todo{COMPLETE THIS SECTION. Verify the references and add any missing citations.}
+
+\medskip
+{\footnotesize\sffamily Template adapted from
+\href{https://www.overleaf.com/latex/templates/basic-academic-journal-article-template/hqyvzjmktytm}{John Hammersley's Basic Academic Journal Article Template}
+(\href{https://creativecommons.org/licenses/by/4.0/}{CC BY 4.0}).\par}
+\end{document}
