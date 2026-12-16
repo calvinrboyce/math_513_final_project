@@ -174,7 +174,12 @@ def evaluate_twin_fit(
         ax.set_title(label)
         plt.colorbar(im, ax=ax, fraction=0.046)
     fig.suptitle(title)
-    fig.tight_layout()
+    fig.text(
+        0.5, 0.025,
+        "Color bars indicate simulated RNA abundance units per unit of normalized pseudotime.",
+        ha="center", va="bottom", fontsize=9, color="0.25",
+    )
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
     plt.show()
 
     # Plot trajectories
@@ -182,14 +187,17 @@ def evaluate_twin_fit(
     for j, (ax, g) in enumerate(zip(axes.ravel(), genes)):
         ax.scatter(branches["erythroid"]["t"], branches["erythroid"]["Y"][:, j], s=6, alpha=0.2, color="#d62728")
         ax.scatter(branches["myeloid"]["t"], branches["myeloid"]["Y"][:, j], s=6, alpha=0.2, color="#1f77b4")
-        ax.plot(t_dense, gt["X_dense_erythroid"][:, j], color="#a50f15", lw=2.0, ls="--", label="Ery true")
-        ax.plot(t_dense, X_hat_ery[:, j], color="#d62728", lw=2.0, label="Ery fit")
-        ax.plot(t_dense, gt["X_dense_myeloid"][:, j], color="#08519c", lw=2.0, ls="--", label="Mye true")
-        ax.plot(t_dense, X_hat_mye[:, j], color="#1f77b4", lw=2.0, label="Mye fit")
+        ax.plot(t_dense, gt["X_dense_erythroid"][:, j], color="#a50f15", lw=2.0, ls="--", label="Erythroid true")
+        ax.plot(t_dense, X_hat_ery[:, j], color="#d62728", lw=2.0, label="Erythroid fit")
+        ax.plot(t_dense, gt["X_dense_myeloid"][:, j], color="#08519c", lw=2.0, ls="--", label="Myeloid true")
+        ax.plot(t_dense, X_hat_mye[:, j], color="#1f77b4", lw=2.0, label="Myeloid fit")
         ax.set_title(g, fontweight="bold")
-    axes[0, 0].legend(fontsize=7.5)
+    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="upper center",
+               bbox_to_anchor=(0.5, 0.94), ncol=4, fontsize=9, frameon=False)
     fig.suptitle(f"{title} — Trajectory Fit")
-    fig.tight_layout()
+    fig.supxlabel("Normalized pseudotime", fontsize=11)
+    fig.supylabel("Simulated RNA abundance (arbitrary units)", x=0.014, fontsize=11)
+    fig.tight_layout(rect=(0, 0, 1, 0.94))
     plt.show()
 
     return metrics
